@@ -1,0 +1,278 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Wedding 2027</title>
+
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+
+<style>
+* {
+  box-sizing: border-box;
+}
+
+body {
+  background: #123b30;
+  color: #d4af37;
+  font-family: Arial, sans-serif;
+  text-align: center;
+  margin: 0;
+  padding: 25px 15px;
+}
+
+h1 {
+  font-size: 34px;
+  margin-bottom: 15px;
+}
+
+.card {
+  background: white;
+  color: #222;
+  padding: 20px;
+  border-radius: 20px;
+  max-width: 450px;
+  margin: 25px auto;
+}
+
+button, input {
+  width: 100%;
+  padding: 16px;
+  margin: 8px 0;
+  border-radius: 10px;
+  font-size: 17px;
+}
+
+button {
+  background: #123b30;
+  color: white;
+  border: none;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.5;
+}
+
+input {
+  border: 1px solid #ccc;
+}
+
+#reader {
+  width: 100%;
+  margin: 10px auto;
+}
+
+#result {
+  padding: 18px;
+  margin: 12px 0;
+  border-radius: 12px;
+  font-size: 18px;
+  font-weight: bold;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.success {
+  background: #d4edda;
+  color: #155724;
+}
+
+.error {
+  background: #f8d7da;
+  color: #721c24;
+}
+
+.waiting {
+  background: #fff3cd;
+  color: #856404;
+}
+
+.gold {
+  background: #a48632;
+}
+
+.footer {
+  font-size: 13px;
+  margin-top: 25px;
+}
+</style>
+</head>
+
+<body>
+
+<h1>Wedding 2027</h1>
+<h3>نظام استقبال المدعوين</h3>
+<p>08 / 01 / 2027</p>
+
+<div class="card">
+
+<button id="startBtn" onclick="startCamera()">
+تشغيل الكاميرا
+</button>
+
+<div id="reader"></div>
+
+<div id="result" class="waiting">
+اضغط على تشغيل الكاميرا
+</div>
+
+<button id="stopBtn" onclick="stopCamera()" disabled>
+إيقاف الكاميرا
+</button>
+
+<button class="gold" id="nextBtn" onclick="nextGuest()" disabled>
+مسح الدعوة التالية
+</button>
+
+</div>
+
+<div class="footer">
+Wedding QR System | 2027
+</div>
+
+<script>
+
+let scanner = null;
+let running = false;
+let busy = false;
+
+function showResult(message, type) {
+  const result = document.getElementById("result");
+  result.textContent = message;
+  result.className = type;
+}
+
+function updateButtons() {
+  document.getElementById("startBtn").disabled =
+    busy || running;
+
+  document.getElementById("stopBtn").disabled =
+    busy || !running;
+
+  document.getElementById("nextBtn").disabled =
+    busy || running;
+}
+
+async function startCamera() {
+
+  if (busy || running) return;
+
+  busy = true;
+  updateButtons();
+
+  try {
+
+    if (typeof Html5Qrcode === "undefined") {
+      throw new Error("QR library failed to load");
+    }
+
+    if (!scanner) {
+      scanner = new Html5Qrcode("reader");
+    }
+
+    await scanner.start(
+      { facingMode: "environment" },
+      {
+        fps: 10,
+        qrbox: {
+          width: 220,
+          height: 220
+        }
+      },
+      onScanSuccess,
+      function() {}
+    );
+
+    running = true;
+
+    showResult(
+      "الكاميرا جاهزة لمسح الباركود",
+      "waiting"
+    );
+
+  } catch (error) {
+
+    showResult(
+      "تعذر تشغيل الكاميرا\n" + String(error),
+      "error"
+    );
+
+  } finally {
+
+    busy = false;
+    updateButtons();
+
+  }
+}
+
+async function stopCamera() {
+
+  if (busy || !scanner || !running) return;
+
+  busy = true;
+  updateButtons();
+
+  try {
+
+    await scanner.stop();
+    running = false;
+    scanner.clear();
+
+    showResult("تم إيقاف الكاميرا", "waiting");
+
+  } catch (error) {
+
+    showResult(String(error), "error");
+
+  } finally {
+
+    busy = false;
+    updateButtons();
+
+  }
+}
+
+async function onScanSuccess(code) {
+
+  if (busy || !running) return;
+
+  busy = true;
+  updateButtons();
+
+  try {
+
+    await scanner.stop();
+    running = false;
+    scanner.clear();
+
+    showResult(
+      "✓ تمت قراءة الباركود بنجاح\n\n" +
+      code +
+      "\n\nاختبار الكاميرا فقط",
+      "success"
+    );
+
+  } catch (error) {
+
+    showResult(String(error), "error");
+
+  } finally {
+
+    busy = false;
+    updateButtons();
+
+  }
+}
+
+function nextGuest() {
+  if (!busy && !running) {
+    startCamera();
+  }
+}
+
+</script>
+
+</body>
+</html>
