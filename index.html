@@ -24,7 +24,6 @@ body {
 
 h1 {
   font-size: 34px;
-  margin-bottom: 15px;
 }
 
 .card {
@@ -65,10 +64,10 @@ input {
 }
 
 #result {
-  padding: 18px;
+  padding: 20px;
   margin: 12px 0;
   border-radius: 12px;
-  font-size: 18px;
+  font-size: 21px;
   font-weight: bold;
   overflow-wrap: anywhere;
   white-space: pre-line;
@@ -97,6 +96,12 @@ input {
   font-size: 13px;
   margin-top: 25px;
 }
+
+hr {
+  border: 0;
+  border-top: 1px solid #ddd;
+  margin: 20px 0;
+}
 </style>
 </head>
 
@@ -108,6 +113,10 @@ input {
 
 <div class="card">
 
+<input type="password"
+       id="staffPin"
+       placeholder="كلمة مرور موظف الاستقبال">
+
 <button id="startBtn" onclick="startCamera()">
 تشغيل الكاميرا
 </button>
@@ -115,15 +124,25 @@ input {
 <div id="reader"></div>
 
 <div id="result" class="waiting">
-اضغط على تشغيل الكاميرا
+أدخل كلمة المرور وابدأ المسح
 </div>
 
 <button id="stopBtn" onclick="stopCamera()" disabled>
 إيقاف الكاميرا
 </button>
 
-<button class="gold" id="nextBtn" onclick="nextGuest()" disabled>
+<button class="gold" id="nextBtn"
+        onclick="startCamera()" disabled>
 مسح الدعوة التالية
+</button>
+
+<hr>
+
+<input id="manualCode"
+       placeholder="إدخال رمز الدعوة يدوياً">
+
+<button id="manualBtn" onclick="manualCheck()">
+التحقق من الرمز
 </button>
 
 </div>
@@ -133,6 +152,9 @@ Wedding QR System | 2027
 </div>
 
 <script>
+
+const API_URL =
+"https://script.google.com/macros/s/AKfycbyzqZ4PgWSfzJ_iTo-i3YShElxnGR1Albx8BAQqZ1M4M9RAwJgG7rteszlxpA1DSPqK/exec";
 
 let scanner = null;
 let running = false;
@@ -144,7 +166,12 @@ function showResult(message, type) {
   result.className = type;
 }
 
+function getPin() {
+  return document.getElementById("staffPin").value;
+}
+
 function updateButtons() {
+
   document.getElementById("startBtn").disabled =
     busy || running;
 
@@ -153,20 +180,27 @@ function updateButtons() {
 
   document.getElementById("nextBtn").disabled =
     busy || running;
+
+  document.getElementById("manualBtn").disabled =
+    busy || running;
+
+  document.getElementById("staffPin").disabled =
+    busy || running;
 }
 
 async function startCamera() {
 
   if (busy || running) return;
 
+  if (!getPin()) {
+    showResult("أدخل كلمة مرور الموظف", "error");
+    return;
+  }
+
   busy = true;
   updateButtons();
 
   try {
-
-    if (typeof Html5Qrcode === "undefined") {
-      throw new Error("QR library failed to load");
-    }
 
     if (!scanner) {
       scanner = new Html5Qrcode("reader");
@@ -188,7 +222,7 @@ async function startCamera() {
     running = true;
 
     showResult(
-      "الكاميرا جاهزة لمسح الباركود",
+      "جاهز لمسح باركود الدعوة",
       "waiting"
     );
 
@@ -207,20 +241,31 @@ async function startCamera() {
   }
 }
 
+async function closeScanner() {
+
+  if (scanner && running) {
+    await scanner.stop();
+    running = false;
+    scanner.clear();
+  }
+
+}
+
 async function stopCamera() {
 
-  if (busy || !scanner || !running) return;
+  if (busy || !running) return;
 
   busy = true;
   updateButtons();
 
   try {
 
-    await scanner.stop();
-    running = false;
-    scanner.clear();
+    await closeScanner();
 
-    showResult("تم إيقاف الكاميرا", "waiting");
+    showResult(
+      "تم إيقاف الكاميرا",
+      "waiting"
+    );
 
   } catch (error) {
 
@@ -243,16 +288,8 @@ async function onScanSuccess(code) {
 
   try {
 
-    await scanner.stop();
-    running = false;
-    scanner.clear();
-
-    showResult(
-      "✓ تمت قراءة الباركود بنجاح\n\n" +
-      code +
-      "\n\nاختبار الكاميرا فقط",
-      "success"
-    );
+    await closeScanner();
+    await verifyCode(code);
 
   } catch (error) {
 
@@ -266,9 +303,119 @@ async function onScanSuccess(code) {
   }
 }
 
-function nextGuest() {
-  if (!busy && !running) {
-    startCamera();
+async function verifyCode(code) {
+
+  showResult(
+    "جاري التحقق من الدعوة...",
+    "waiting"
+  );
+
+  try {
+
+    const response = await fetch(API_URL, {
+
+      method: "POST",
+
+      headers: {
+        "Content-Type": "text/plain;charset=UTF-8"
+      },
+
+      body: JSON.stringify({
+        code: String(code).trim(),
+        pin: getPin()
+      }),
+
+      redirect: "follow"
+
+    });
+
+    if (!response.ok) {
+      throw new Error("HTTP " + response.status);
+    }
+
+    const data = await response.json();
+
+    if (data.status === "success") {
+
+      showResult(
+        "✓ الدعوة صالحة\n\n" +
+        data.name +
+        "\n\nتم تسجيل الدخول بنجاح",
+        "success"
+      );
+
+      if (navigator.vibrate) {
+        navigator.vibrate(150);
+      }
+
+    } else if (data.status === "duplicate") {
+
+      showResult(
+        "✕ الدعوة مستخدمة مسبقاً\n\n" +
+        data.name +
+        "\n\nغير مسموح بالدخول مرة أخرى",
+        "error"
+      );
+
+    } else if (data.status === "unauthorized") {
+
+      showResult(
+        "كلمة مرور الموظف غير صحيحة",
+        "error"
+      );
+
+    } else {
+
+      showResult(
+        data.message || "الدعوة غير صالحة",
+        "error"
+      );
+
+    }
+
+  } catch (error) {
+
+    showResult(
+      "تعذر تأكيد نتيجة تسجيل الدخول.\n" +
+      "تحقق من حالة المدعو في الجدول قبل إعادة المحاولة.\n\n" +
+      String(error),
+      "error"
+    );
+
+  }
+
+}
+
+async function manualCheck() {
+
+  if (busy || running) return;
+
+  if (!getPin()) {
+    showResult("أدخل كلمة مرور الموظف", "error");
+    return;
+  }
+
+  const code =
+    document.getElementById("manualCode").value.trim();
+
+  if (!code) {
+    showResult("أدخل رمز الدعوة", "error");
+    return;
+  }
+
+  busy = true;
+  updateButtons();
+
+  try {
+
+    await verifyCode(code);
+
+  } finally {
+
+    document.getElementById("manualCode").value = "";
+    busy = false;
+    updateButtons();
+
   }
 }
 
