@@ -334,6 +334,7 @@ async function verifyCode(code) {
     }
 
     const data = await response.json();
+    playSound(data.status === "success");
 
     if (data.status === "success") {
 
@@ -418,7 +419,54 @@ async function manualCheck() {
 
   }
 }
+let audioCtx;
 
+function unlockAudio() {
+  try {
+    if (!audioCtx) {
+      audioCtx = new (
+        window.AudioContext ||
+        window.webkitAudioContext
+      )();
+    }
+
+    if (audioCtx.state === "suspended") {
+      audioCtx.resume().catch(() => {});
+    }
+  } catch (e) {}
+}
+
+document.addEventListener("click", unlockAudio);
+
+function playSound(success) {
+  try {
+    if (!audioCtx) return;
+
+    const notes = success
+      ? [880, 1200]
+      : [300, 200];
+
+    notes.forEach((frequency, i) => {
+      const oscillator = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      const start = audioCtx.currentTime + i * 0.2;
+
+      oscillator.type = success ? "sine" : "triangle";
+      oscillator.frequency.value = frequency;
+
+      gain.gain.setValueAtTime(0.3, start);
+      gain.gain.exponentialRampToValueAtTime(
+        0.001, start + 0.18
+      );
+
+      oscillator.connect(gain);
+      gain.connect(audioCtx.destination);
+
+      oscillator.start(start);
+      oscillator.stop(start + 0.2);
+    });
+  } catch (e) {}
+}
 </script>
 
 </body>
